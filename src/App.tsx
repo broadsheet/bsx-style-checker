@@ -51,6 +51,71 @@ interface StyleReviewLog {
   suggestions?: StyleIssue[];
 }
 
+const COMPLIANCE_LOGS_STORAGE_KEY = 'broadsheet_compliance_logs';
+const MAX_FULL_CACHED_LOGS = 12;
+const MAX_SLIM_CACHED_LOGS = 40;
+
+const isQuotaExceededError = (error: unknown): boolean => {
+  return (
+    error instanceof DOMException &&
+    (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED' || error.code === 22)
+  );
+};
+
+const slimComplianceLog = (log: StyleReviewLog): StyleReviewLog => ({
+  id: log.id,
+  timestamp: log.timestamp,
+  copyMode: log.copyMode,
+  wordCount: log.wordCount,
+  totalSuggestions: log.totalSuggestions,
+  acceptedCount: log.acceptedCount,
+  ignoredCount: log.ignoredCount,
+  pendingCount: log.pendingCount,
+  reportMarkdown: '',
+  draftSummary: log.draftSummary,
+  originalCopyText: '',
+  logName: log.logName
+});
+
+const buildComplianceLogsCache = (
+  logs: StyleReviewLog[],
+  fullCount: number,
+  totalCount: number
+): StyleReviewLog[] => {
+  return logs.slice(0, totalCount).map((log, index) => (
+    index < fullCount ? log : slimComplianceLog(log)
+  ));
+};
+
+const persistComplianceLogs = (logs: StyleReviewLog[]): void => {
+  const attempts = [
+    { full: MAX_FULL_CACHED_LOGS, total: MAX_SLIM_CACHED_LOGS },
+    { full: 5, total: 20 },
+    { full: 1, total: 10 },
+    { full: 0, total: 10 }
+  ];
+
+  for (const attempt of attempts) {
+    const payload = JSON.stringify(buildComplianceLogsCache(logs, attempt.full, attempt.total));
+    try {
+      localStorage.setItem(COMPLIANCE_LOGS_STORAGE_KEY, payload);
+      return;
+    } catch (error) {
+      if (!isQuotaExceededError(error)) {
+        console.warn('Failed to persist compliance logs:', error);
+        return;
+      }
+      try {
+        localStorage.removeItem(COMPLIANCE_LOGS_STORAGE_KEY);
+      } catch {
+        // Ignore eviction failures and try a smaller payload.
+      }
+    }
+  }
+
+  console.warn('Compliance logs exceed localStorage quota; skipping offline cache.');
+};
+
 type ThemeType = 'light' | 'dark';
 
 const THEMES = {
@@ -2549,10 +2614,15 @@ export default function App() {
       }
     }, 110000);
 
-    const savedLogs = localStorage.getItem('broadsheet_compliance_logs');
+    const savedLogs = localStorage.getItem(COMPLIANCE_LOGS_STORAGE_KEY);
     if (savedLogs) {
       try {
-        setLogs(JSON.parse(savedLogs));
+        const parsedLogs = JSON.parse(savedLogs);
+        setLogs(parsedLogs);
+        // Reclaim space if a previous untrimmed cache is already near quota.
+        if (savedLogs.length > 1_500_000) {
+          persistComplianceLogs(parsedLogs);
+        }
       } catch (e) {
         console.error('Failed to parse logs:', e);
       }
@@ -2572,7 +2642,7 @@ export default function App() {
       .then(data => {
         if (data && Array.isArray(data.logs)) {
           setLogs(data.logs);
-          localStorage.setItem('broadsheet_compliance_logs', JSON.stringify(data.logs));
+          persistComplianceLogs(data.logs);
         }
       })
       .catch(err => {
@@ -2627,7 +2697,7 @@ export default function App() {
       } else {
         updated = [logEntry, ...updated];
       }
-      localStorage.setItem('broadsheet_compliance_logs', JSON.stringify(updated));
+      persistComplianceLogs(updated);
 
       // Asynchronously send updated log to shared Firestore database
       const authHeaders: any = {};
@@ -2653,7 +2723,7 @@ export default function App() {
     e.stopPropagation();
     const updated = logs.filter(l => l.id !== id);
     setLogs(updated);
-    localStorage.setItem('broadsheet_compliance_logs', JSON.stringify(updated));
+    persistComplianceLogs(updated);
     if (selectedLogId === id) {
       setSelectedLogId(null);
     }
@@ -2685,7 +2755,7 @@ export default function App() {
     }
     if (proceed) {
       setLogs([]);
-      localStorage.removeItem('broadsheet_compliance_logs');
+      localStorage.removeItem(COMPLIANCE_LOGS_STORAGE_KEY);
       setSelectedLogId(null);
       setActiveLogId(null);
 

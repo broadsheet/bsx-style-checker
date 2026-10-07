@@ -2245,7 +2245,6 @@ async function startServer() {
         systemInstruction: enhancedSytemInstruction,
         responseMimeType: 'application/json',
         responseSchema: RESPONSE_SCHEMA,
-        temperature: 0.0,
       };
 
       if (enableThinkingMode) {

@@ -2252,7 +2252,7 @@ async function startServer() {
       }
 
       const response = await generateContentWithRetryAndFallback(client, {
-        model: 'gemini-3.6-flash',
+        model: 'gemini-4-hydrogen',
         contents: copy,
         config: requestConfig,
       });
@@ -2545,7 +2545,7 @@ For the submitted copy, identify all dictionary & banned deviations, and for eac
       }
 
       const response = await generateContentWithRetryAndFallback(client, {
-        model: 'gemini-3.6-flash',
+        model: 'gemini-4-hydrogen',
         contents: copy,
         config: requestConfig,
       });
@@ -2616,7 +2616,7 @@ ${macquarieMatchesStr}`;
       }
 
       const response = await generateContentWithRetryAndFallback(client, {
-        model: 'gemini-3.6-flash',
+        model: 'gemini-4-hydrogen',
         contents: prompt,
         config: {
           systemInstruction: enhancedCrossCheckInstruction,
@@ -2716,7 +2716,7 @@ ${macquarieMatchesStr}`;
       }
 
       const response = await generateContentWithRetryAndFallback(client, {
-        model: 'gemini-3.6-flash',
+        model: 'gemini-4-hydrogen',
         contents: prompt,
         config: {
           systemInstruction: enhancedCrossCheckInstruction,
